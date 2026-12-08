@@ -51,10 +51,11 @@ export async function transcribeImage(file: File): Promise<string> {
 
 export async function assistText(
   text: string,
-  action: "tashkeel" | "tasheeh" | "hamzat" | "tarqeem" | "faharis"
+  action: "tashkeel" | "tasheeh" | "hamzat" | "tarqeem" | "faharis" | "custom",
+  instruction?: string
 ): Promise<string> {
   const { data, error } = await supabase.functions.invoke("assist", {
-    body: { text, action },
+    body: { text, action, ...(instruction ? { instruction } : {}) },
   });
   if (error) throw await explainFunctionError(error);
   if (data?.error) throw new Error(data.error);
