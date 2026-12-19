@@ -90,12 +90,18 @@ describe("saving a project", () => {
     expect(saved.pages[0].imageDataUrl).toMatch(/^data:image\/png;base64,/);
   });
 
-  it("leaves the images out when 'مع صور الصفحات' is unticked, keeping the texts", async () => {
+  it("leaves the images out when the option is switched off in the project menu, keeping the texts", async () => {
     await seed();
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     render(<App />);
     await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
-    fireEvent.click(screen.getByLabelText("مع صور الصفحات"));
+    fireEvent.click(screen.getByRole("button", { name: "خيارات المشروع" }));
+    const images = screen.getByRole("menuitemcheckbox", { name: /مع صور الصفحات/ });
+    expect(images.getAttribute("aria-checked")).toBe("true"); // on by default
+    fireEvent.click(images);
+    fireEvent.click(screen.getByRole("button", { name: "خيارات المشروع" }));
+    expect(screen.getByRole("menuitemcheckbox", { name: /مع صور الصفحات/ }).getAttribute("aria-checked")).toBe("false");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     await act(async () => { fireEvent.click(screen.getByText("حفظ المشروع")); await new Promise((r) => setTimeout(r, 1200)); });
     const saved = await savedProject();
     expect(saved.pages[0].imageDataUrl).toBeNull();
