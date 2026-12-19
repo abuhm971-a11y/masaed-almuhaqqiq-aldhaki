@@ -26,14 +26,14 @@ export function FootnotesPanel({
 
   return (
     <div className="border-t border-border bg-paper-dim/40">
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-        <span className="text-xs font-semibold text-ink-soft">حواشي المتن:</span>
+      <div className="grid grid-cols-2 gap-2 px-3 py-2">
+        <span className="col-span-2 text-xs font-semibold text-ink-soft">حواشي المتن:</span>
         {FOOTNOTE_CATEGORIES.map((cat) => (
           <button
             key={cat.key}
             id={`footnote-insert-${cat.key}`}
             onClick={() => onInsert(cat.key)}
-            className="flex items-center gap-1.5 rounded-full border border-border bg-white/60 px-3 py-1 text-xs text-ink hover:bg-white"
+            className="flex w-full items-center justify-between gap-1.5 rounded-full border border-border bg-white/60 px-3 py-1.5 text-xs text-ink hover:bg-white"
             title={`إدراج حاشية: ${cat.label}`}
           >
             <span>{cat.label}</span>
@@ -46,7 +46,7 @@ export function FootnotesPanel({
       </div>
 
       {entries.length > 0 && (
-        <div className="max-h-72 overflow-auto border-t border-border/60 px-3 py-2">
+        <div className="border-t border-border/60 px-3 py-2">
           {FOOTNOTE_CATEGORIES.filter((cat) => countFor(cat.key) > 0).map((cat) => (
             <div key={cat.key} className="mb-3 last:mb-0 rounded-lg border border-border bg-white/70 p-2">
               <div className="mb-2 text-xs font-bold text-ink">{cat.label}</div>

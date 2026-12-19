@@ -33,12 +33,13 @@ export function CompareCopiesPanel({
 
   return (
     <div className="border-t border-border bg-paper-dim/50 px-3 py-2">
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-semibold text-ink-soft">مقابلة النسخ:</span>
+      <div className="mb-2 grid grid-cols-[3rem_1fr] items-center gap-x-2 gap-y-1.5 text-xs">
+        <span className="col-span-2 font-semibold text-ink-soft">مقابلة النسخ:</span>
+        <span className="text-ink-soft">الأولى</span>
         <select
           value={keyA}
           onChange={(e) => setKeyA(e.target.value)}
-          className="rounded-md border border-border bg-white/70 px-1.5 py-0.5 text-ink"
+          className="w-full min-w-0 rounded-md border border-border bg-white/70 px-1.5 py-1 text-ink"
         >
           <option value="">— اختر نسخة —</option>
           {withText.map((t) => (
@@ -51,7 +52,7 @@ export function CompareCopiesPanel({
         <select
           value={keyB}
           onChange={(e) => setKeyB(e.target.value)}
-          className="rounded-md border border-border bg-white/70 px-1.5 py-0.5 text-ink"
+          className="w-full min-w-0 rounded-md border border-border bg-white/70 px-1.5 py-1 text-ink"
         >
           <option value="">— اختر نسخة —</option>
           {withText.map((t) => (
@@ -69,7 +70,7 @@ export function CompareCopiesPanel({
       )}
 
       {groups && (
-        <div dir="rtl" className="max-h-40 overflow-auto rounded-md border border-border bg-white/70 p-2 font-naskh text-sm leading-relaxed">
+        <div dir="rtl" className="rounded-md border border-border bg-white/70 p-2 font-naskh text-sm leading-relaxed">
           {groups.map((g, i) =>
             g.equal !== undefined ? (
               <span key={i} className="text-ink">{g.equal}</span>
