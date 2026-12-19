@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { FileText, RotateCw, Scissors, Upload } from "lucide-react";
-import { COPY_LABELS, IMAGE_NOTE_CATEGORIES } from "../constants";
+import { COPY_LABELS, IMAGE_NOTE_CATEGORIES, MIN_CENTER_WIDTH } from "../constants";
 import { makeEmptyCopy } from "../lib/copies";
 import { splitOrderKey } from "../lib/pageOrder";
 import { useArchiveSync } from "../lib/useArchiveSync";
@@ -273,7 +273,9 @@ export function SidePanel({
   return (
     <div
       className="flex shrink-0 flex-col rounded-xl border border-border bg-paper-dim/60 overflow-hidden"
-      style={{ width }}
+      // never wider than half of what the centre column leaves free, so on a narrow screen
+      // the panels shrink instead of being pushed off the edge
+      style={{ width: `min(${width}px, calc((100vw - ${MIN_CENTER_WIDTH}px - 6rem) / 2))` }}
     >
       <div className="flex items-center justify-between border-b border-border bg-paper-dim px-3 py-2">
         <span className="font-ui text-sm font-semibold text-ink">{title}</span>
