@@ -1,11 +1,13 @@
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, FolderOpen, ZoomIn, ZoomOut } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Download, FolderOpen, ZoomIn, ZoomOut } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
 import UnderlineExt from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import { AssistToolbar } from "./components/AssistToolbar";
 import { CompareCopiesPanel } from "./components/CompareCopiesPanel";
+import { BottomDock } from "./components/BottomDock";
+import { Dropdown } from "./components/Dropdown";
 import { FootnotesPanel } from "./components/FootnotesPanel";
 import { appendCitation } from "./lib/citation";
 import type { JSONContent } from "@tiptap/core";
@@ -187,18 +189,6 @@ export default function App() {
     chain.insertContent(merged).run();
   }, [editor]);
 
-  /** Full-text AI actions replace the whole document with plain
-   * paragraphs (footnote marker nodes are not preserved through this
-   * operation yet — the AI only ever sees/returns plain text). */
-  const replaceAllText = useCallback((newText: string) => {
-    if (!editor) return;
-    const paragraphs = newText
-      .split(/\n+/)
-      .filter((line) => line.length > 0)
-      .map((line) => ({ type: "paragraph", content: [{ type: "text", text: line }] }));
-    editor.commands.setContent(paragraphs.length ? paragraphs : "<p></p>");
-  }, [editor]);
-
   const addReferenceCard = useCallback((card: ReferenceCard) => {
     setReferenceCards((prev) => [...prev, card]);
   }, []);
@@ -331,53 +321,56 @@ export default function App() {
     setShowPrintPreview(true);
   }, [footnotes, editor]);
 
+  const currentDoc = editor?.state.doc;
+  const counts = useMemo(() => {
+    const text = currentDoc ? currentDoc.textBetween(0, currentDoc.content.size, " ") : "";
+    const trimmed = text.trim();
+    return { words: trimmed ? trimmed.split(/\s+/).length : 0, chars: text.length };
+  }, [currentDoc]);
+
   return (
     <div className="flex h-screen flex-col bg-paper font-ui">
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-border bg-paper px-5 py-3">
-        <h1 className="font-naskh text-xl font-bold text-ink">مساعد المحقق الذكي</h1>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-paper px-4 py-2">
+        <h1 className="whitespace-nowrap font-naskh text-lg font-bold text-ink sm:text-xl">مساعد المحقق الذكي</h1>
 
-        <div className="flex items-center gap-4">
-          <label className="flex items-center gap-2 text-sm text-ink-soft">
-            <span>تزامن التمرير:</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-soft">
+            <span>تزامن التمرير</span>
             <select
               value={syncMode}
               onChange={(e) => setSyncMode(e.target.value as SyncMode)}
-              className="rounded-md border border-border bg-white/60 px-2 py-1 text-sm text-ink"
+              className="rounded-md border border-border bg-white/60 px-1.5 py-1 text-xs text-ink"
             >
               <option value="independent">مستقل</option>
-              <option value="manuscript">مرتبط بصورة المخطوط</option>
-              <option value="printed">مرتبط بصورة المطبوعة</option>
+              <option value="manuscript">مرتبط بالمخطوط</option>
+              <option value="printed">مرتبط بالمطبوعة</option>
             </select>
           </label>
 
-          <label
-            className="flex items-center gap-1 text-xs text-ink-soft"
-            title="تضمين صور الصفحات في ملف المشروع (يكبر حجم الملف)"
-          >
-            <input
-              type="checkbox"
-              checked={includeImages}
-              onChange={(e) => setIncludeImages(e.target.checked)}
+          {/* Save is the everyday action, so it stays visible; opening a project and
+              the images option are folded behind the arrow. */}
+          <div className="flex items-stretch rounded-md border border-border text-ink-soft">
+            <button
+              onClick={saveProject}
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-s-md px-2.5 py-1 text-xs hover:bg-paper-dim"
+              title="حفظ النص والحواشي وبطاقات المراجع والصفحات في ملف"
+            >
+              <Download size={14} />
+              <span>حفظ المشروع</span>
+            </button>
+            <Dropdown
+              label="خيارات المشروع"
+              mode="action"
+              options={[
+                { value: "open", label: "فتح مشروع محفوظ…", icon: <FolderOpen size={13} /> },
+                { value: "images", label: "مع صور الصفحات عند الحفظ", type: "checkbox", checked: includeImages },
+              ]}
+              onSelect={(v) => (v === "open" ? projectFileInputRef.current?.click() : setIncludeImages((x) => !x))}
+              trigger={<ChevronDown size={14} />}
+              triggerClassName="h-full rounded-none rounded-e-md border-s border-border px-1.5"
             />
-            <span>مع صور الصفحات</span>
-          </label>
-          <button
-            onClick={saveProject}
-            className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1 text-sm text-ink-soft hover:bg-paper-dim"
-            title="حفظ النص والحواشي وبطاقات المراجع في ملف"
-          >
-            <Download size={14} />
-            <span>حفظ المشروع</span>
-          </button>
-          <button
-            onClick={() => projectFileInputRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1 text-sm text-ink-soft hover:bg-paper-dim"
-            title="فتح ملف مشروع محفوظ"
-          >
-            <FolderOpen size={14} />
-            <span>فتح مشروع</span>
-          </button>
+          </div>
           <input
             ref={projectFileInputRef}
             type="file"
@@ -391,7 +384,7 @@ export default function App() {
 
           <button
             onClick={buildPrintPreview}
-            className="rounded-md border border-border px-3 py-1 text-sm text-ink-soft hover:bg-paper-dim"
+            className="whitespace-nowrap rounded-md border border-border px-2.5 py-1 text-xs text-ink-soft hover:bg-paper-dim"
           >
             معاينة الطباعة
           </button>
@@ -399,7 +392,7 @@ export default function App() {
           {manuscriptState === "hidden" && (
             <button
               onClick={() => setManuscriptState("expanded")}
-              className="rounded-md border border-border px-3 py-1 text-sm text-ink-soft hover:bg-paper-dim"
+              className="whitespace-nowrap rounded-md border border-border px-2.5 py-1 text-xs text-ink-soft hover:bg-paper-dim"
             >
               إظهار المخطوط
             </button>
@@ -407,7 +400,7 @@ export default function App() {
           {printedState === "hidden" && (
             <button
               onClick={() => setPrintedState("expanded")}
-              className="rounded-md border border-border px-3 py-1 text-sm text-ink-soft hover:bg-paper-dim"
+              className="whitespace-nowrap rounded-md border border-border px-2.5 py-1 text-xs text-ink-soft hover:bg-paper-dim"
             >
               إظهار المطبوعة
             </button>
@@ -438,7 +431,7 @@ export default function App() {
         {/* Center text panel — the primary panel. Always rendered, never
             hidden; only its width changes via the side drag handles. */}
         <div
-          className="flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-white/50"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-white/50"
           style={{ minWidth: MIN_CENTER_WIDTH }}
         >
           <div className="flex items-center justify-between border-b border-border px-4 py-2">
@@ -463,14 +456,14 @@ export default function App() {
               </button>
             </div>
             <span className="text-xs text-ink-soft">
-              الكلمات: {editor && editor.getText().trim() ? editor.getText().trim().split(/\s+/).length : 0} — الحروف: {editor?.getText().length ?? 0}
+              الكلمات: {counts.words} — الحروف: {counts.chars}
             </span>
           </div>
           <FormatToolbar editor={editor} />
           <SpecialCharsToolbar onInsert={insertAtCursor} />
           <div
             ref={editorWrapperRef}
-            className="relative flex-1 overflow-auto"
+            className="relative min-h-[180px] flex-1 overflow-auto"
             style={{ ["--editor-fs" as string]: `${editorFontSize}px` }}
             onClick={(e) => {
               const marker = (e.target as HTMLElement).closest("sup[data-footnote-id]");
@@ -488,27 +481,51 @@ export default function App() {
             )}
             <EditorContent editor={editor} />
           </div>
-          <MergeTool copies={registeredCopies} onMerge={insertMergedText} />
-          <CompareCopiesPanel copies={registeredCopies} onInsertFootnote={insertFootnote} />
-          <ReferenceBankPanel
-            cards={referenceCards}
-            onAddCard={addReferenceCard}
-            onDeleteCard={deleteReferenceCard}
-            onInsertFootnote={insertFootnote}
-            activeFootnote={footnotes.find((f) => f.id === activeFootnoteId) ?? null}
-            onAppendToFootnote={appendToFootnote}
-          />
-          <FootnotesPanel
-            entries={footnotes}
-            activeId={activeFootnoteId}
-            onFocusEntry={setActiveFootnoteId}
-            onInsert={insertFootnote}
-            onChangeText={updateFootnoteText}
-            onToggleInclude={toggleFootnoteInclude}
-          />
-          <AssistToolbar
-            getText={() => editor?.getText() ?? ""}
-            onApply={replaceAllText}
+          <BottomDock
+            tabs={[
+              {
+                key: "footnotes",
+                label: "الحواشي",
+                badge: footnotes.length,
+                content: (
+                  <FootnotesPanel
+                    entries={footnotes}
+                    activeId={activeFootnoteId}
+                    onFocusEntry={setActiveFootnoteId}
+                    onInsert={insertFootnote}
+                    onChangeText={updateFootnoteText}
+                    onToggleInclude={toggleFootnoteInclude}
+                  />
+                ),
+              },
+              {
+                key: "references",
+                label: "المراجع",
+                badge: referenceCards.length,
+                content: (
+                  <ReferenceBankPanel
+                    cards={referenceCards}
+                    onAddCard={addReferenceCard}
+                    onDeleteCard={deleteReferenceCard}
+                    onInsertFootnote={insertFootnote}
+                    activeFootnote={footnotes.find((f) => f.id === activeFootnoteId) ?? null}
+                    onAppendToFootnote={appendToFootnote}
+                  />
+                ),
+              },
+              {
+                key: "compare",
+                label: "المقابلة",
+                content: <CompareCopiesPanel copies={registeredCopies} onInsertFootnote={insertFootnote} />,
+              },
+              { key: "assist", label: "المساعد", content: <AssistToolbar editor={editor} /> },
+              {
+                key: "merge",
+                label: "الدمج",
+                badge: registeredCopies.filter((c) => c.status === "approved").length,
+                content: <MergeTool copies={registeredCopies} onMerge={insertMergedText} />,
+              },
+            ]}
           />
         </div>
 
