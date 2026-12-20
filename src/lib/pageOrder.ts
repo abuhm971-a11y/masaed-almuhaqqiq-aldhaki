@@ -26,6 +26,8 @@ export type MergeRow = {
    * researcher checks at page joins to confirm the sequence is right. */
   firstWord: string;
   lastWord: string;
+  /** Its text is in the editor already: neither a gap nor part of the merge. */
+  inEditor: boolean;
   isGap: boolean;
 };
 
@@ -48,7 +50,8 @@ export function buildMergePreview(copies: readonly RegisteredCopy[]): MergeRow[]
         status: c.status,
         firstWord: w[0] ?? "",
         lastWord: w[w.length - 1] ?? "",
-        isGap: c.status !== "approved",
+        inEditor: !!c.inEditor,
+        isGap: c.status !== "approved" && !c.inEditor,
       };
     });
 }
@@ -59,7 +62,7 @@ export function assembleApproved(copies: readonly RegisteredCopy[]): string {
   const rows = buildMergePreview(copies);
   const byId = new Map(copies.map((c) => [c.id, c]));
   return rows
-    .filter((r) => !r.isGap)
+    .filter((r) => r.status === "approved")
     .map((r) => byId.get(r.id)!.transcript.trim())
     .join("\n\n");
 }
