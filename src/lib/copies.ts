@@ -1,6 +1,6 @@
 import type { Copy } from "../types";
 
-export function makeEmptyCopy(label: string, orderKey: number): Copy {
+export function makeEmptyCopy(label: string, orderKey: number, toEditor = false): Copy {
   return {
     id: `copy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     label,
@@ -15,5 +15,7 @@ export function makeEmptyCopy(label: string, orderKey: number): Copy {
     splitMode: false,
     splitX: 50,
     crops: null,
+    toEditor,
+    inEditor: false,
   };
 }
