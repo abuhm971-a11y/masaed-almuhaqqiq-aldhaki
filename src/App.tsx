@@ -7,6 +7,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import { AssistToolbar } from "./components/AssistToolbar";
 import { CompareCopiesPanel } from "./components/CompareCopiesPanel";
 import { BottomDock } from "./components/BottomDock";
+import { NARROW_VIEWPORT, panelMaxWidths, presetOf, presetWidth, type WidthPreset } from "./lib/layout";
 import { Dropdown } from "./components/Dropdown";
 import { FootnotesPanel } from "./components/FootnotesPanel";
 import { appendCitation } from "./lib/citation";
@@ -50,7 +51,16 @@ import type {
 
 export default function App() {
   const [manuscriptState, setManuscriptState] = useState<PanelState>("expanded");
-  const [printedState, setPrintedState] = useState<PanelState>("expanded");
+  // On a narrow screen only one side panel starts open; the other is a strip the researcher opens.
+  const [printedState, setPrintedState] = useState<PanelState>(() =>
+    typeof window !== "undefined" && window.innerWidth < NARROW_VIEWPORT ? "collapsed" : "expanded"
+  );
+  const [viewportW, setViewportW] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1366));
+  useEffect(() => {
+    const onResize = () => setViewportW(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [manuscriptWidth, setManuscriptWidth] = useState(DEFAULT_SIDE_WIDTH);
   const [printedWidth, setPrintedWidth] = useState(DEFAULT_SIDE_WIDTH);
   const [syncMode, setSyncMode] = useState<SyncMode>("independent");
@@ -80,7 +90,7 @@ export default function App() {
   const [archiveEpoch, setArchiveEpoch] = useState(0);
   const onCopyUpdate = useCallback(
     (side: "manuscript" | "printed") =>
-      (c: { id: string; label: string; orderKey: number; status: RegisteredCopy["status"]; transcript: string }) => {
+      (c: { id: string; label: string; orderKey: number; status: RegisteredCopy["status"]; transcript: string; inEditor?: boolean }) => {
         setRegisteredCopies((prev) => {
           const others = prev.filter((t) => !(t.id === c.id && t.side === side));
           return [...others, { ...c, side }];
@@ -187,6 +197,20 @@ export default function App() {
     const chain = editor.chain().focus("end");
     if (!editor.isEmpty) chain.setHardBreak().setHardBreak();
     chain.insertContent(merged).run();
+  }, [editor]);
+
+  /** A first-copy transcript goes straight into the editor as new paragraphs at
+   * the end (one undo step). Returns false if the editor is not ready. */
+  const insertTranscribedText = useCallback((text: string): boolean => {
+    if (!editor || !text.trim()) return false;
+    const paragraphs = text
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => ({ type: "paragraph", content: [{ type: "text", text: l }] }));
+    if (editor.isEmpty) editor.chain().setContent(paragraphs).run();
+    else editor.chain().insertContentAt(editor.state.doc.content.size, paragraphs).run();
+    return true;
   }, [editor]);
 
   const addReferenceCard = useCallback((card: ReferenceCard) => {
@@ -321,6 +345,22 @@ export default function App() {
     setShowPrintPreview(true);
   }, [footnotes, editor]);
 
+  const maxW = panelMaxWidths(
+    viewportW,
+    MIN_CENTER_WIDTH,
+    { state: manuscriptState, width: manuscriptWidth },
+    { state: printedState, width: printedWidth }
+  );
+  // On a narrow screen opening one side panel folds the other, so neither is squeezed.
+  const expandPanel = (side: "manuscript" | "printed") => {
+    if (viewportW < NARROW_VIEWPORT) (side === "manuscript" ? setPrintedState : setManuscriptState)((s) => (s === "expanded" ? "collapsed" : s));
+    (side === "manuscript" ? setManuscriptState : setPrintedState)("expanded");
+  };
+  const applyPreset = (side: "manuscript" | "printed", preset: WidthPreset) => {
+    (side === "manuscript" ? setManuscriptWidth : setPrintedWidth)(presetWidth(preset, viewportW, MAX_SIDE_WIDTH));
+    if (preset === "wide") expandPanel(side);
+  };
+
   const currentDoc = editor?.state.doc;
   const counts = useMemo(() => {
     const text = currentDoc ? currentDoc.textBetween(0, currentDoc.content.size, " ") : "";
@@ -391,7 +431,7 @@ export default function App() {
 
           {manuscriptState === "hidden" && (
             <button
-              onClick={() => setManuscriptState("expanded")}
+              onClick={() => expandPanel("manuscript")}
               className="whitespace-nowrap rounded-md border border-border px-2.5 py-1 text-xs text-ink-soft hover:bg-paper-dim"
             >
               إظهار المخطوط
@@ -399,7 +439,7 @@ export default function App() {
           )}
           {printedState === "hidden" && (
             <button
-              onClick={() => setPrintedState("expanded")}
+              onClick={() => expandPanel("printed")}
               className="whitespace-nowrap rounded-md border border-border px-2.5 py-1 text-xs text-ink-soft hover:bg-paper-dim"
             >
               إظهار المطبوعة
@@ -416,7 +456,11 @@ export default function App() {
           title="المخطوط"
           state={manuscriptState}
           width={manuscriptWidth}
-          onExpand={() => setManuscriptState("expanded")}
+          maxWidth={maxW.a}
+          widthPreset={presetOf(manuscriptWidth, viewportW)}
+          onWidthPreset={(preset) => applyPreset("manuscript", preset)}
+          onTranscribeToEditor={insertTranscribedText}
+          onExpand={() => expandPanel("manuscript")}
           onCollapse={() => setManuscriptState("collapsed")}
           onHide={() => setManuscriptState("hidden")}
           scrollRef={manuscriptScrollRef}
@@ -516,7 +560,13 @@ export default function App() {
               {
                 key: "compare",
                 label: "المقابلة",
-                content: <CompareCopiesPanel copies={registeredCopies} onInsertFootnote={insertFootnote} />,
+                content: (
+                  <CompareCopiesPanel
+                    copies={registeredCopies}
+                    onInsertFootnote={insertFootnote}
+                    editorText={() => (editor ? editor.state.doc.textBetween(0, editor.state.doc.content.size, " ") : "")}
+                  />
+                ),
               },
               { key: "assist", label: "المساعد", content: <AssistToolbar editor={editor} /> },
               {
@@ -539,7 +589,11 @@ export default function App() {
           title="المطبوعة"
           state={printedState}
           width={printedWidth}
-          onExpand={() => setPrintedState("expanded")}
+          maxWidth={maxW.b}
+          widthPreset={presetOf(printedWidth, viewportW)}
+          onWidthPreset={(preset) => applyPreset("printed", preset)}
+          onTranscribeToEditor={insertTranscribedText}
+          onExpand={() => expandPanel("printed")}
           onCollapse={() => setPrintedState("collapsed")}
           onHide={() => setPrintedState("hidden")}
           scrollRef={printedScrollRef}
