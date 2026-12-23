@@ -21,7 +21,7 @@ export function MergeTool({
   // gaps) so nothing is silently skipped when merging.
   const ordered = buildMergePreview(copies);
   const collisions = findOrderCollisions(copies);
-  const approvedCount = ordered.filter((r) => !r.isGap).length;
+  const approvedCount = ordered.filter((r) => r.status === "approved").length;
 
   const confirmMerge = () => {
     onMerge(assembleApproved(copies));
@@ -52,7 +52,9 @@ export function MergeTool({
                 className={`flex items-center justify-between rounded px-2 py-1 ${
                   c.status === "approved"
                     ? "bg-green-50 text-green-800"
-                    : "bg-red-50 text-red-700"
+                    : c.inEditor
+                      ? "bg-sky-50 text-sky-800"
+                      : "bg-red-50 text-red-700"
                 }`}
               >
                 <span>
@@ -61,7 +63,9 @@ export function MergeTool({
                 <span>
                   {c.status === "approved"
                     ? `${c.firstWord} … ${c.lastWord}`
-                    : "⚠ غير معتمدة — فجوة"}
+                    : c.inEditor
+                      ? "✓ في المحرر"
+                      : "⚠ غير معتمدة — فجوة"}
                 </span>
               </li>
             ))}

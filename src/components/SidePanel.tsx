@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
-import { FileText, RotateCw, Scissors, Upload } from "lucide-react";
-import { COPY_LABELS, IMAGE_NOTE_CATEGORIES, MIN_CENTER_WIDTH } from "../constants";
+import { ChevronDown, FileText, Maximize2, RotateCw, Scissors, Upload } from "lucide-react";
+import { COPY_LABELS, IMAGE_NOTE_CATEGORIES } from "../constants";
 import { makeEmptyCopy } from "../lib/copies";
+import type { WidthPreset } from "../lib/layout";
+import { Dropdown } from "./Dropdown";
 import { splitOrderKey } from "../lib/pageOrder";
 import { useArchiveSync } from "../lib/useArchiveSync";
 import { cropImageHalves, dataUrlToFile, rotateImage90 } from "../lib/imageOps";
@@ -31,6 +33,10 @@ export function SidePanel({
   scrollRef,
   onScroll,
   onCopyUpdate,
+  onTranscribeToEditor,
+  maxWidth,
+  widthPreset,
+  onWidthPreset,
 }: {
   side: PanelSide;
   title: string;
@@ -47,11 +53,20 @@ export function SidePanel({
     orderKey: number;
     status: "not_transcribed" | "draft" | "approved";
     transcript: string;
+    inEditor?: boolean;
   }) => void;
+  /** Puts a transcript straight into the main editor; false if it could not. */
+  onTranscribeToEditor: (text: string) => boolean;
+  /** The widest this panel may be right now (the editor keeps its share). */
+  maxWidth: number;
+  widthPreset: WidthPreset;
+  onWidthPreset: (preset: WidthPreset) => void;
 }) {
-  const [copies, setCopies] = useState<Copy[]>([makeEmptyCopy(COPY_LABELS[0], 1)]);
+  const [copies, setCopies] = useState<Copy[]>([makeEmptyCopy(COPY_LABELS[0], 1, side === "right")]);
   const [activeCopyId, setActiveCopyId] = useState(copies[0].id);
   const active = copies.find((c) => c.id === activeCopyId) ?? copies[0];
+  const copiesRef = useRef(copies);
+  copiesRef.current = copies;
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const draggingSplit = useRef(false);
@@ -63,6 +78,7 @@ export function SidePanel({
       orderKey: c.orderKey,
       status: c.approved ? "approved" : c.transcript ? "draft" : "not_transcribed",
       transcript: c.transcript,
+      inEditor: c.inEditor,
     });
   };
 
@@ -78,9 +94,12 @@ export function SidePanel({
   };
 
   useArchiveSync(side === "right" ? "manuscript" : "printed", copies, (restored) => {
-    setCopies(restored);
-    setActiveCopyId(restored[0].id);
-    restored.forEach(reportCopy);
+    // the editor is not restored with the pages, so nothing counts as "in the editor";
+    // the first manuscript copy keeps its default destination
+    const fixed = restored.map((c, i) => ({ ...c, toEditor: side === "right" && i === 0, inEditor: false }));
+    setCopies(fixed);
+    setActiveCopyId(fixed[0].id);
+    fixed.forEach(reportCopy);
   });
 
   const nextOrderKey = () =>
@@ -114,10 +133,14 @@ export function SidePanel({
     updateCopy(id, { busy: true, error: null, approved: false });
     try {
       const recognized = await transcribeImage(file);
-      updateCopy(id, { transcript: recognized });
-      // Deliberately NOT inserted into the main editor here — it becomes a
-      // reviewable draft; the user approves it below, then uses the merge
-      // tool to insert approved pages in order.
+      const toEditor = copiesRef.current.find((c) => c.id === id)?.toEditor;
+      if (toEditor && recognized.trim() && onTranscribeToEditor(recognized)) {
+        // the base text: goes straight into the editor and is corrected there
+        updateCopy(id, { transcript: "", inEditor: true, approved: false });
+      } else {
+        // a witness: stays in the box under the image, to be collated against the editor text
+        updateCopy(id, { transcript: recognized, inEditor: false });
+      }
     } catch (err) {
       updateCopy(id, {
         error: err instanceof Error ? err.message : "تعذّر تفريغ النص من الصورة",
@@ -128,6 +151,8 @@ export function SidePanel({
   };
 
   const handleFile = async (file: File) => {
+    if (active.toEditor && active.inEditor &&
+      !window.confirm("سبق إدراج نص هذه النسخة في المحرر؛ سيُدرَج النص الجديد بعده أيضاً. هل تريد المتابعة؟")) return;
     const id = active.id;
     if (active.imageUrl) URL.revokeObjectURL(active.imageUrl);
     updateCopy(id, { fileName: file.name, error: null, crops: null, splitMode: false });
@@ -232,6 +257,8 @@ export function SidePanel({
    * original File object around. */
   const retranscribe = async () => {
     if (!active.imageUrl) return;
+    if (active.toEditor && active.inEditor &&
+      !window.confirm("سبق إدراج نص هذه النسخة في المحرر؛ سيُدرَج النص الجديد بعده أيضاً. هل تريد المتابعة؟")) return;
     updateCopy(active.id, { error: null });
     try {
       const blob = await (await fetch(active.imageUrl)).blob();
@@ -273,13 +300,25 @@ export function SidePanel({
   return (
     <div
       className="flex shrink-0 flex-col rounded-xl border border-border bg-paper-dim/60 overflow-hidden"
-      // never wider than half of what the centre column leaves free, so on a narrow screen
-      // the panels shrink instead of being pushed off the edge
-      style={{ width: `min(${width}px, calc((100vw - ${MIN_CENTER_WIDTH}px - 6rem) / 2))` }}
+      // never wider than the editor can spare (computed from the real screen), so the
+      // text keeps its share and the panel is not squeezed unevenly
+      style={{ width: `min(${width}px, ${maxWidth}px)` }}
     >
       <div className="flex items-center justify-between border-b border-border bg-paper-dim px-3 py-2">
         <span className="font-ui text-sm font-semibold text-ink">{title}</span>
         <div className="flex items-center gap-1">
+          <Dropdown
+            label="عرض اللوح"
+            value={widthPreset}
+            onSelect={(v) => onWidthPreset(v as WidthPreset)}
+            options={[
+              { value: "narrow", label: "ضيّق" },
+              { value: "normal", label: "عادي" },
+              { value: "wide", label: "واسع" },
+            ]}
+            trigger={<><Maximize2 size={13} /><ChevronDown size={10} className="opacity-60" /></>}
+            triggerClassName="px-1.5"
+          />
           <button
             onClick={onCollapse}
             className="rounded-md px-2 py-1 text-xs text-ink-soft hover:bg-white/40"
@@ -367,6 +406,17 @@ export function SidePanel({
           <FileText size={14} />
           <span>{active.busy ? "جارٍ..." : "تفريغ"}</span>
         </button>
+        <Dropdown
+          label="وجهة التفريغ"
+          value={active.toEditor ? "editor" : "box"}
+          onSelect={(v) => updateCopy(active.id, { toEditor: v === "editor" })}
+          options={[
+            { value: "editor", label: "إلى المحرر مباشرة (النص الأساس)" },
+            { value: "box", label: "إلى الصندوق (للمقابلة بالمحرر)" },
+          ]}
+          trigger={<><span className="whitespace-nowrap text-[11px]">{active.toEditor ? "إلى المحرر" : "إلى الصندوق"}</span><ChevronDown size={10} className="opacity-60" /></>}
+          triggerClassName="border border-border/70 px-2 text-ink"
+        />
       </div>
 
       <div
@@ -462,7 +512,12 @@ export function SidePanel({
         {/* The reviewable OCR draft — never auto-inserted into the main
             text. Editing it un-approves it; approving marks it ready for
             the merge tool to pick up. */}
-        {active.fileName && (
+        {active.fileName && active.inEditor && (
+          <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs leading-relaxed text-sky-900" role="status">
+            أُدرج نص هذه الصفحة في المحرر — صحّحه هناك. للتراجع: Ctrl+Z في المحرر.
+          </div>
+        )}
+        {active.fileName && !active.inEditor && (
           <div className="mt-2 rounded-lg border border-border bg-white/70 p-2">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-xs font-bold text-ink">

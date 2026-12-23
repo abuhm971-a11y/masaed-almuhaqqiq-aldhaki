@@ -55,6 +55,12 @@ export type Copy = {
   splitMode: boolean;
   splitX: number;
   crops: { left: string; right: string } | null;
+  /** Where this copy's transcript goes when it is produced: straight into
+   * the main editor (the base text, corrected there) or into the box under
+   * the image (a witness kept for collation against the editor text). */
+  toEditor: boolean;
+  /** The transcript of this copy has already been inserted in the editor. */
+  inEditor: boolean;
 };
 
 export type ChatMessage = {
@@ -73,6 +79,8 @@ export type RegisteredCopy = {
   orderKey: number;
   status: "not_transcribed" | "draft" | "approved";
   transcript: string;
+  /** Its text lives in the main editor, so it is not a gap and not merged. */
+  inEditor?: boolean;
 };
 
 export type ReferenceCategoryKey = (typeof REFERENCE_CATEGORIES)[number]["key"];
