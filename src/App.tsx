@@ -31,6 +31,7 @@ import {
 import { downloadTextFile } from "./lib/download";
 import { FootnoteMark } from "./lib/footnoteExtension";
 import { archive } from "./lib/archiveStore";
+import { clearDraft, DRAFT_DELAY_MS, loadDraft, saveDraft } from "./lib/draftStore";
 import { buildProjectFile, parseProjectFile } from "./lib/projectFile";
 import {
   pagesToProject,
@@ -368,6 +369,66 @@ export default function App() {
     return { words: trimmed ? trimmed.split(/\s+/).length : 0, chars: text.length };
   }, [currentDoc]);
 
+  // ---- automatic draft: the editor text and footnotes survive a reload or a closed tab
+  const [draftReady, setDraftReady] = useState(false);
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  const [autosavedAt, setAutosavedAt] = useState<number | null>(null);
+  const hasDraft = useRef(false);
+  const restoreStarted = useRef(false);
+  const clock = (t: number) => new Date(t).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+
+  useEffect(() => {
+    if (!editor || restoreStarted.current) return;
+    restoreStarted.current = true;
+    void loadDraft().then((draft) => {
+      if (draft && (draft.document.content?.length || draft.footnotes.length)) {
+        editor.commands.setContent(draft.document);
+        setFootnotes(draft.footnotes);
+        hasDraft.current = true;
+        setRestoredAt(draft.savedAt);
+      }
+      setDraftReady(true); // saving starts only now, so a draft is never replaced by the empty start-up state
+    });
+  }, [editor]);
+
+  useEffect(() => {
+    if (!editor || !draftReady) return;
+    const write = async () => {
+      try {
+        if (editor.isEmpty && footnotes.length === 0) {
+          if (hasDraft.current) {
+            await clearDraft(); // the researcher emptied everything on purpose
+            hasDraft.current = false;
+            setAutosavedAt(null);
+          }
+          return;
+        }
+        const at = await saveDraft(editor.getJSON() as { type: "doc"; content?: JSONContent[] }, footnotes);
+        hasDraft.current = true;
+        setAutosavedAt(at);
+      } catch {
+        /* storage unavailable or full: the manual project save still works */
+      }
+    };
+    const timer = setTimeout(() => void write(), DRAFT_DELAY_MS);
+    const flush = () => document.visibilityState === "hidden" && void write();
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", flush);
+    };
+  }, [editor, draftReady, currentDoc, footnotes]);
+
+  const startEmpty = () => {
+    if (!editor || !window.confirm("سيُمسح النص والحواشي الحاليان من المحرر والمسودة المحفوظة. هل تريد المتابعة؟")) return;
+    editor.commands.clearContent();
+    setFootnotes([]);
+    void clearDraft();
+    hasDraft.current = false;
+    setRestoredAt(null);
+    setAutosavedAt(null);
+  };
+
   return (
     <div className="flex h-screen flex-col bg-paper font-ui">
       {/* Header */}
@@ -448,6 +509,16 @@ export default function App() {
         </div>
       </header>
 
+      {restoredAt !== null && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sky-50 px-4 py-1.5 text-xs text-sky-900">
+          <span>استُعيد نصك وحواشيك المحفوظان تلقائياً (آخر حفظ {clock(restoredAt)}).</span>
+          <span className="flex gap-2">
+            <button onClick={() => setRestoredAt(null)} className="rounded-md border border-sky-300 px-2 py-0.5 hover:bg-sky-100">إخفاء</button>
+            <button onClick={startEmpty} className="rounded-md border border-sky-300 px-2 py-0.5 hover:bg-sky-100">بدء نص فارغ</button>
+          </span>
+        </div>
+      )}
+
       {/* Workspace: manuscript (right) — text (center, always present) — printed (left) */}
       <main className="flex flex-1 gap-2 overflow-hidden p-3">
         <SidePanel
@@ -501,6 +572,7 @@ export default function App() {
             </div>
             <span className="text-xs text-ink-soft">
               الكلمات: {counts.words} — الحروف: {counts.chars}
+              {autosavedAt !== null && ` — حُفظ تلقائياً ${clock(autosavedAt)}`}
             </span>
           </div>
           <FormatToolbar editor={editor} />
